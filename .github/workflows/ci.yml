@@ -1,0 +1,54 @@
+name: AST Security Linter CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-test-and-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript project
+        run: npm run build
+
+      - name: Run Jest unit and integration tests
+        run: npm run test:coverage
+
+      - name: Run AST Security Linter (SARIF output)
+        id: astguard
+        run: |
+          mkdir -p reports
+          node dist/cli/index.js src --config astguard.config.json --format sarif --output reports/astguard.sarif
+        continue-on-error: true
+
+      - name: Upload SARIF report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: astguard-sarif-report
+          path: reports/astguard.sarif
+          if-no-files-found: warn
+
+      - name: Enforce CI quality gate
+        if: steps.astguard.outcome == 'failure'
+        run: |
+          echo "AST Security Linter found issues meeting or exceeding the configured severity threshold."
+          exit 1

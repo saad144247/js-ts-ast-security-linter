@@ -1,0 +1,33 @@
+{
+  "maxComplexity": 10,
+  "failOnSeverity": "high",
+  "extensions": [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
+  "ignorePatterns": [
+    "node_modules",
+    "dist",
+    "coverage",
+    ".git"
+  ],
+  "rules": {
+    "xss-sink": {
+      "enabled": true,
+      "severity": "high"
+    },
+    "unsafe-eval": {
+      "enabled": true,
+      "severity": "critical"
+    },
+    "hardcoded-secrets": {
+      "enabled": true,
+      "severity": "critical"
+    },
+    "unhandled-promise": {
+      "enabled": true,
+      "severity": "medium"
+    },
+    "cyclomatic-complexity": {
+      "enabled": true,
+      "severity": "medium"
+    }
+  }
+}
