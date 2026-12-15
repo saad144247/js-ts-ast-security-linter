@@ -36,7 +36,7 @@ jobs:
         id: astguard
         run: |
           mkdir -p reports
-          node dist/cli/index.js src --config astguard.config.json --format sarif --output reports/astguard.sarif
+          node dist/src/cli/index.js src --config astguard.config.json --format sarif --output reports/astguard.sarif
         continue-on-error: true
 
       - name: Upload SARIF report artifact

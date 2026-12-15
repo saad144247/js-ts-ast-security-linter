@@ -44,161 +44,70 @@ const ruleEngine_js_1 = require("../core/ruleEngine.js");
 const formatter_js_1 = require("../reporters/formatter.js");
 const VALID_FORMATS = new Set(['text', 'json', 'sarif']);
 const VALID_SEVERITIES = new Set(['low', 'medium', 'high', 'critical']);
-function parseCliArgs(argv) {
-    let targetPath;
-    let configPath;
-    let format = 'text';
-    let maxComplexity;
-    let failOnSeverity;
-    let outputFile;
-    for (let i = 0; i < argv.length; i += 1) {
-        const arg = argv[i];
-        if (arg === '--help' || arg === '-h') {
-            printHelp();
-            process.exit(0);
-        }
-        if (arg === '--config' || arg === '-c') {
-            const next = argv[i + 1];
-            if (!next) {
-                throw new Error(`Missing value for ${arg}`);
-            }
-            configPath = next;
-            i += 1;
-            continue;
-        }
-        if (arg.startsWith('--config=')) {
-            configPath = arg.slice('--config='.length);
-            continue;
-        }
-        if (arg === '--format' || arg === '-f') {
-            const next = argv[i + 1];
-            if (!next || !VALID_FORMATS.has(next)) {
-                throw new Error(`Invalid format '${next ?? ''}'. Expected one of: text, json, sarif`);
-            }
-            format = next;
-            i += 1;
-            continue;
-        }
-        if (arg.startsWith('--format=')) {
-            const val = arg.slice('--format='.length);
-            if (!VALID_FORMATS.has(val)) {
-                throw new Error(`Invalid format '${val}'. Expected one of: text, json, sarif`);
-            }
-            format = val;
-            continue;
-        }
-        if (arg === '--max-complexity') {
-            const next = argv[i + 1];
-            const parsed = Number(next);
-            if (!next || !Number.isInteger(parsed) || parsed < 1) {
-                throw new Error(`Invalid --max-complexity value '${next ?? ''}'. Must be an integer >= 1.`);
-            }
-            maxComplexity = parsed;
-            i += 1;
-            continue;
-        }
-        if (arg.startsWith('--max-complexity=')) {
-            const rawVal = arg.slice('--max-complexity='.length);
-            const parsed = Number(rawVal);
-            if (!Number.isInteger(parsed) || parsed < 1) {
-                throw new Error(`Invalid --max-complexity value '${rawVal}'. Must be an integer >= 1.`);
-            }
-            maxComplexity = parsed;
-            continue;
-        }
-        if (arg === '--fail-on') {
-            const next = argv[i + 1];
-            if (!next || !VALID_SEVERITIES.has(next)) {
-                throw new Error(`Invalid --fail-on value '${next ?? ''}'. Expected one of: low, medium, high, critical`);
-            }
-            failOnSeverity = next;
-            i += 1;
-            continue;
-        }
-        if (arg.startsWith('--fail-on=')) {
-            const val = arg.slice('--fail-on='.length);
-            if (!VALID_SEVERITIES.has(val)) {
-                throw new Error(`Invalid --fail-on value '${val}'. Expected one of: low, medium, high, critical`);
-            }
-            failOnSeverity = val;
-            continue;
-        }
-        if (arg === '--output' || arg === '-o') {
-            const next = argv[i + 1];
-            if (!next) {
-                throw new Error(`Missing value for ${arg}`);
-            }
-            outputFile = next;
-            i += 1;
-            continue;
-        }
-        if (arg.startsWith('--output=')) {
-            outputFile = arg.slice('--output='.length);
-            continue;
-        }
-        if (arg.startsWith('-')) {
-            throw new Error(`Unknown option: ${arg}`);
-        }
-        if (!targetPath) {
-            targetPath = arg;
-        }
-        else {
-            throw new Error(`Unexpected extra positional argument: ${arg}`);
-        }
+function take(argv, i, flag) { const next = argv[i + 1]; if (!next)
+    throw new Error('Missing value for ' + flag); return { value: next, nextIndex: i + 1 }; }
+function pFmt(raw) { if (!raw || !VALID_FORMATS.has(raw))
+    throw new Error('Invalid format: ' + String(raw ?? '')); return raw; }
+function pSev(raw, flag) { if (!raw || !VALID_SEVERITIES.has(raw))
+    throw new Error('Invalid ' + flag + ' value: ' + String(raw ?? '')); return raw; }
+function pMax(raw) { const n = Number(raw); if (!raw || !Number.isInteger(n) || n < 1)
+    throw new Error('Invalid --max-complexity: ' + String(raw ?? '')); return n; }
+function pairFlag(argv, i, s) { const a = argv[i]; if (a === '--help' || a === '-h') {
+    printHelp();
+    process.exit(0);
+} const M = { '--config': v => s.configPath = v, '-c': v => s.configPath = v, '--format': v => s.format = pFmt(v), '-f': v => s.format = pFmt(v), '--max-complexity': v => s.maxComplexity = pMax(v), '--fail-on': v => s.failOnSeverity = pSev(v, '--fail-on'), '--output': v => s.outputFile = v, '-o': v => s.outputFile = v }; if (!M[a])
+    return -1; const t = take(argv, i, a); M[a](t.value); return t.nextIndex; }
+function eqFlag(a, s) { if (a.startsWith('--config=')) {
+    s.configPath = a.slice(9);
+    return true;
+} if (a.startsWith('--format=')) {
+    s.format = pFmt(a.slice(9));
+    return true;
+} if (a.startsWith('--max-complexity=')) {
+    s.maxComplexity = pMax(a.slice(17));
+    return true;
+} if (a.startsWith('--fail-on=')) {
+    s.failOnSeverity = pSev(a.slice(10), '--fail-on');
+    return true;
+} if (a.startsWith('--output=')) {
+    s.outputFile = a.slice(9);
+    return true;
+} return false; }
+function parseCliArgs(argv) { const s = { format: 'text' }; for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    const nxt = pairFlag(argv, i, s);
+    if (nxt !== -1) {
+        i = nxt;
+        continue;
     }
-    return {
-        targetPath: targetPath ?? '.',
-        configPath,
-        format,
-        maxComplexity,
-        failOnSeverity,
-        outputFile
-    };
-}
-function printHelp() {
-    const helpText = [
-        'astguard - JS/TS Static Code Analyzer & Security Linter CLI',
-        '',
-        'Usage:',
-        '  astguard <path> [options]',
-        '',
-        'Options:',
-        '  -c, --config <file>          Path to JSON configuration file',
-        '  -f, --format <text|json|sarif> Output format (default: text)',
-        '      --max-complexity <n>     Cyclomatic complexity threshold (default: 10)',
-        '      --fail-on <severity>     Minimum severity to exit non-zero (low|medium|high|critical)',
-        '  -o, --output <file>          Write formatted output to a file in addition to stdout',
-        '  -h, --help                   Show this help message'
-    ].join('\n');
-    process.stdout.write(`${helpText}\n`);
-}
-function main(argv = process.argv.slice(2)) {
-    try {
-        const options = parseCliArgs(argv);
-        const loadedConfig = (0, loader_js_1.loadConfig)(options.configPath);
-        const effectiveConfig = (0, loader_js_1.mergeConfig)({
-            ...loadedConfig,
-            maxComplexity: options.maxComplexity ?? loadedConfig.maxComplexity,
-            failOnSeverity: options.failOnSeverity ?? loadedConfig.failOnSeverity
-        });
-        const report = (0, ruleEngine_js_1.runAnalysis)(options.targetPath, effectiveConfig);
-        const formatted = (0, formatter_js_1.formatReport)(report, options.format);
-        if (options.outputFile) {
-            const resolvedOut = path.resolve(process.cwd(), options.outputFile);
-            fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
-            fs.writeFileSync(resolvedOut, formatted, 'utf8');
-        }
-        process.stdout.write(`${formatted}\n`);
-        return report.summary.shouldFailBuild ? 1 : 0;
+    if (eqFlag(a, s))
+        continue;
+    if (a.startsWith('-'))
+        throw new Error('Unknown option: ' + a);
+    if (s.targetPath)
+        throw new Error('Unexpected arg: ' + a);
+    s.targetPath = a;
+} return { ...s, targetPath: s.targetPath ?? '.' }; }
+function printHelp() { process.stdout.write('astguard - JS/TS Static Code Analyzer & Security Linter CLI\n\nUsage:\n  astguard <path> [options]\n\nOptions:\n  -c, --config <file>          Path to JSON configuration file\n  -f, --format <text|json|sarif> Output format (default: text)\n      --max-complexity <n>     Cyclomatic complexity threshold (default: 10)\n      --fail-on <severity>     Minimum severity to exit non-zero (low|medium|high|critical)\n  -o, --output <file>          Write formatted output to a file in addition to stdout\n  -h, --help                   Show this help message\n'); }
+function main(argv = process.argv.slice(2)) { try {
+    const o = parseCliArgs(argv);
+    const loaded = (0, loader_js_1.loadConfig)(o.configPath);
+    const eff = (0, loader_js_1.mergeConfig)({ ...loaded, maxComplexity: o.maxComplexity ?? loaded.maxComplexity, failOnSeverity: o.failOnSeverity ?? loaded.failOnSeverity });
+    const report = (0, ruleEngine_js_1.runAnalysis)(o.targetPath, eff);
+    const out = (0, formatter_js_1.formatReport)(report, o.format);
+    if (o.outputFile) {
+        const p = path.resolve(process.cwd(), o.outputFile);
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, out, 'utf8');
     }
-    catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        process.stderr.write(`[ASTGUARD ERROR] ${message}\n`);
-        return 2;
-    }
+    process.stdout.write(out + '\n');
+    return report.summary.shouldFailBuild ? 1 : 0;
 }
+catch (err) {
+    process.stderr.write('[ASTGUARD ERROR] ' + (err instanceof Error ? err.message : String(err)) + '\n');
+    return 2;
+} }
 if (typeof require !== 'undefined' && require.main === module) {
-    const exitCode = main();
-    process.exit(exitCode);
+    process.exit(main());
 }
 //# sourceMappingURL=index.js.map

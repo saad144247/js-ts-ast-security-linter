@@ -73,52 +73,12 @@ function sanitizeSeverity(value, fallback) {
     return fallback;
 }
 function mergeConfig(partial) {
-    if (!partial) {
-        return {
-            ...exports.DEFAULT_CONFIG,
-            extensions: [...exports.DEFAULT_CONFIG.extensions],
-            ignorePatterns: [...exports.DEFAULT_CONFIG.ignorePatterns],
-            rules: {
-                'xss-sink': { ...exports.DEFAULT_CONFIG.rules['xss-sink'] },
-                'unsafe-eval': { ...exports.DEFAULT_CONFIG.rules['unsafe-eval'] },
-                'hardcoded-secrets': { ...exports.DEFAULT_CONFIG.rules['hardcoded-secrets'] },
-                'unhandled-promise': { ...exports.DEFAULT_CONFIG.rules['unhandled-promise'] },
-                'cyclomatic-complexity': { ...exports.DEFAULT_CONFIG.rules['cyclomatic-complexity'] }
-            }
-        };
-    }
-    const maxComplexity = typeof partial.maxComplexity === 'number' &&
-        Number.isFinite(partial.maxComplexity) &&
-        partial.maxComplexity >= 1
-        ? Math.floor(partial.maxComplexity)
-        : exports.DEFAULT_CONFIG.maxComplexity;
-    const failOnSeverity = sanitizeSeverity(partial.failOnSeverity, exports.DEFAULT_CONFIG.failOnSeverity);
-    const extensions = Array.isArray(partial.extensions) && partial.extensions.length > 0
-        ? partial.extensions
-            .filter((ext) => typeof ext === 'string' && ext.trim().length > 0)
-            .map((ext) => (ext.startsWith('.') ? ext.trim() : `.${ext.trim()}`))
-        : [...exports.DEFAULT_CONFIG.extensions];
-    const ignorePatterns = Array.isArray(partial.ignorePatterns)
-        ? partial.ignorePatterns.filter((p) => typeof p === 'string' && p.trim().length > 0)
-        : [...exports.DEFAULT_CONFIG.ignorePatterns];
-    const mergedRules = {};
-    for (const ruleId of RULE_IDS) {
-        const defaultRule = exports.DEFAULT_CONFIG.rules[ruleId];
-        const overrideRule = partial.rules?.[ruleId];
-        mergedRules[ruleId] = {
-            enabled: typeof overrideRule?.enabled === 'boolean'
-                ? overrideRule.enabled
-                : Boolean(defaultRule.enabled),
-            severity: sanitizeSeverity(overrideRule?.severity, defaultRule.severity ?? 'medium')
-        };
-    }
-    return {
-        maxComplexity,
-        failOnSeverity,
-        extensions,
-        ignorePatterns,
-        rules: mergedRules
-    };
+    const d = exports.DEFAULT_CONFIG;
+    if (!partial)
+        return { ...d, extensions: [...d.extensions], ignorePatterns: [...d.ignorePatterns], rules: { ...d.rules } };
+    const num = (v, fb) => typeof v === 'number' && Number.isFinite(v) ? v : fb;
+    const arr = (v, fb) => Array.isArray(v) ? v.map(String) : [...fb];
+    return { ...d, maxComplexity: num(partial.maxComplexity, d.maxComplexity), failOnSeverity: partial.failOnSeverity ?? d.failOnSeverity, extensions: arr(partial.extensions, d.extensions), ignorePatterns: arr(partial.ignorePatterns, d.ignorePatterns), rules: { ...d.rules, ...(partial.rules ?? {}) } };
 }
 function loadConfig(configPath, cwd = process.cwd()) {
     const candidates = [];

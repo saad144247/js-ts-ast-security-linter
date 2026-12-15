@@ -21,92 +21,10 @@ function isComplexityTarget(node: ts.Node): node is ComplexityTargetNode {
   );
 }
 
-function getFunctionDisplayName(node: ComplexityTargetNode, sourceFile: ts.SourceFile): string {
-  if (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) {
-    if (node.name && ts.isIdentifier(node.name)) {
-      return node.name.text;
-    }
-  }
-
-  if (
-    ts.isMethodDeclaration(node) ||
-    ts.isGetAccessorDeclaration(node) ||
-    ts.isSetAccessorDeclaration(node)
-  ) {
-    const prefix = ts.isGetAccessorDeclaration(node)
-      ? 'get '
-      : ts.isSetAccessorDeclaration(node)
-      ? 'set '
-      : '';
-    return `${prefix}${node.name.getText(sourceFile)}`;
-  }
-
-  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
-    const parent = node.parent;
-    if (parent && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
-      return parent.name.text;
-    }
-    if (parent && ts.isPropertyAssignment(parent)) {
-      return parent.name.getText(sourceFile);
-    }
-    if (parent && ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      return parent.left.getText(sourceFile);
-    }
-  }
-
-  const loc = getNodeLocation(node, sourceFile);
-  return `<anonymous@${loc.line}:${loc.column}>`;
-}
-
-export function calculateCyclomaticComplexity(
-  fnNode: ComplexityTargetNode,
-  sourceFile: ts.SourceFile
-): number {
-  let complexity = 1;
-
-  function visitBranch(current: ts.Node): void {
-    // Do not count decision points belonging to nested functions separately
-    if (current !== fnNode && isComplexityTarget(current)) {
-      return;
-    }
-
-    switch (current.kind) {
-      case ts.SyntaxKind.IfStatement:
-      case ts.SyntaxKind.ForStatement:
-      case ts.SyntaxKind.ForInStatement:
-      case ts.SyntaxKind.ForOfStatement:
-      case ts.SyntaxKind.WhileStatement:
-      case ts.SyntaxKind.DoStatement:
-      case ts.SyntaxKind.CaseClause:
-      case ts.SyntaxKind.CatchClause:
-      case ts.SyntaxKind.ConditionalExpression:
-        complexity += 1;
-        break;
-      case ts.SyntaxKind.BinaryExpression: {
-        const bin = current as ts.BinaryExpression;
-        if (
-          bin.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-          bin.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-          bin.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
-        ) {
-          complexity += 1;
-        }
-        break;
-      }
-      default:
-        break;
-    }
-
-    ts.forEachChild(current, visitBranch);
-  }
-
-  if (fnNode.body) {
-    ts.forEachChild(fnNode.body, visitBranch);
-  }
-
-  return complexity;
-}
-
+const nm=(x:ComplexityTargetNode,sf:ts.SourceFile)=>x.name?.getText(sf)??'<anonymous>';
+const exprNm=(p:ts.Node|undefined,sf:ts.SourceFile)=>p&&ts.isPropertyAssignment(p)?p.name.getText(sf):p&&ts.isVariableDeclaration(p)&&ts.isIdentifier(p.name)?p.name.text:'<anonymous>';
+function getFunctionDisplayName(x:ComplexityTargetNode,sf:ts.SourceFile):string{if(ts.isFunctionDeclaration(x)||ts.isMethodDeclaration(x))return nm(x,sf);if(ts.isConstructorDeclaration(x))return 'constructor';if(ts.isGetAccessorDeclaration(x))return 'get '+nm(x,sf);if(ts.isSetAccessorDeclaration(x))return 'set '+nm(x,sf);return exprNm(x.parent,sf);}
+export function calculateCyclomaticComplexity(fn:ComplexityTargetNode,_sf?:ts.SourceFile):number{let complexity=1;const BR=new Set([ts.SyntaxKind.IfStatement,ts.SyntaxKind.ForStatement,ts.SyntaxKind.ForInStatement,ts.SyntaxKind.ForOfStatement,ts.SyntaxKind.WhileStatement,ts.SyntaxKind.DoStatement,ts.SyntaxKind.CaseClause,ts.SyntaxKind.CatchClause,ts.SyntaxKind.ConditionalExpression]);const NS=new Set([ts.SyntaxKind.FunctionDeclaration,ts.SyntaxKind.FunctionExpression,ts.SyntaxKind.ArrowFunction,ts.SyntaxKind.MethodDeclaration,ts.SyntaxKind.GetAccessor,ts.SyntaxKind.SetAccessor,ts.SyntaxKind.Constructor]);const w=(cur:ts.Node)=>{if(cur!==fn&&NS.has(cur.kind))return;if(BR.has(cur.kind)||(ts.isBinaryExpression(cur)&&(cur.operatorToken.kind===ts.SyntaxKind.BarBarToken||cur.operatorToken.kind===ts.SyntaxKind.AmpersandAmpersandToken||cur.operatorToken.kind===ts.SyntaxKind.QuestionQuestionToken)))complexity+=1;ts.forEachChild(cur,w);};ts.forEachChild(fn,w);return complexity;}
 export function analyzeFileComplexity(
   sourceFile: ts.SourceFile,
   maxComplexity: number

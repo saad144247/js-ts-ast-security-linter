@@ -4,14 +4,14 @@
   "description": "JS/TS Static Code Analyzer & Security Linter CLI built with the TypeScript Compiler API, Jest, and GitHub Actions.",
   "main": "dist/index.js",
   "bin": {
-    "astguard": "./dist/cli/index.js"
+    "astguard": "./dist/src/cli/index.js"
   },
   "scripts": {
     "build": "tsc",
-    "start": "node dist/cli/index.js",
+    "start": "node dist/src/cli/index.js",
     "test": "jest",
     "test:coverage": "jest --coverage",
-    "lint:self": "node dist/cli/index.js src --config astguard.config.json --format text"
+    "lint:self": "node dist/src/cli/index.js src --config astguard.config.json --format text"
   },
   "keywords": [
     "ast",

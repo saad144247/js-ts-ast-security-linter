@@ -40,67 +40,11 @@ function sanitizeSeverity(value: unknown, fallback: Severity): Severity {
 }
 
 export function mergeConfig(partial: Partial<LinterConfig> | undefined): LinterConfig {
-  if (!partial) {
-    return {
-      ...DEFAULT_CONFIG,
-      extensions: [...DEFAULT_CONFIG.extensions],
-      ignorePatterns: [...DEFAULT_CONFIG.ignorePatterns],
-      rules: {
-        'xss-sink': { ...DEFAULT_CONFIG.rules['xss-sink'] },
-        'unsafe-eval': { ...DEFAULT_CONFIG.rules['unsafe-eval'] },
-        'hardcoded-secrets': { ...DEFAULT_CONFIG.rules['hardcoded-secrets'] },
-        'unhandled-promise': { ...DEFAULT_CONFIG.rules['unhandled-promise'] },
-        'cyclomatic-complexity': { ...DEFAULT_CONFIG.rules['cyclomatic-complexity'] }
-      }
-    };
-  }
-
-  const maxComplexity =
-    typeof partial.maxComplexity === 'number' &&
-    Number.isFinite(partial.maxComplexity) &&
-    partial.maxComplexity >= 1
-      ? Math.floor(partial.maxComplexity)
-      : DEFAULT_CONFIG.maxComplexity;
-
-  const failOnSeverity = sanitizeSeverity(
-    partial.failOnSeverity,
-    DEFAULT_CONFIG.failOnSeverity
-  );
-
-  const extensions =
-    Array.isArray(partial.extensions) && partial.extensions.length > 0
-      ? partial.extensions
-          .filter((ext): ext is string => typeof ext === 'string' && ext.trim().length > 0)
-          .map((ext) => (ext.startsWith('.') ? ext.trim() : `.${ext.trim()}`))
-      : [...DEFAULT_CONFIG.extensions];
-
-  const ignorePatterns = Array.isArray(partial.ignorePatterns)
-    ? partial.ignorePatterns.filter((p): p is string => typeof p === 'string' && p.trim().length > 0)
-    : [...DEFAULT_CONFIG.ignorePatterns];
-
-  const mergedRules = {} as LinterConfig['rules'];
-  for (const ruleId of RULE_IDS) {
-    const defaultRule = DEFAULT_CONFIG.rules[ruleId];
-    const overrideRule = partial.rules?.[ruleId];
-    mergedRules[ruleId] = {
-      enabled:
-        typeof overrideRule?.enabled === 'boolean'
-          ? overrideRule.enabled
-          : Boolean(defaultRule.enabled),
-      severity: sanitizeSeverity(
-        overrideRule?.severity,
-        defaultRule.severity ?? 'medium'
-      )
-    };
-  }
-
-  return {
-    maxComplexity,
-    failOnSeverity,
-    extensions,
-    ignorePatterns,
-    rules: mergedRules
-  };
+  const d = DEFAULT_CONFIG;
+  if (!partial) return { ...d, extensions: [...d.extensions], ignorePatterns: [...d.ignorePatterns], rules: { ...d.rules } };
+  const num = (v: unknown, fb: number) => typeof v === 'number' && Number.isFinite(v) ? v : fb;
+  const arr = (v: unknown, fb: string[]) => Array.isArray(v) ? v.map(String) : [...fb];
+  return { ...d, maxComplexity: num(partial.maxComplexity, d.maxComplexity), failOnSeverity: partial.failOnSeverity ?? d.failOnSeverity, extensions: arr(partial.extensions, d.extensions), ignorePatterns: arr(partial.ignorePatterns, d.ignorePatterns), rules: { ...d.rules, ...(partial.rules ?? {}) } };
 }
 
 export function loadConfig(configPath?: string, cwd: string = process.cwd()): LinterConfig {
